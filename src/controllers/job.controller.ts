@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { pool } from "../config/db";
 
+const allowedStatuses = ["Applied", "Interview", "Rejected", "Offer"];
+
 const parseJobId = (id: string): number | null => {
     if (!/^[1-9]\d*$/.test(id)) {
         return null;
@@ -29,6 +31,49 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
 
         const rawPage = req.query.page ?? "1";
         const rawLimit = req.query.limit ?? "10";
+        const rawStatus = req.query.status;
+        const rawSearch = req.query.search;
+
+        let search: string | undefined;
+
+        if (rawSearch !== undefined) {
+            if (typeof rawSearch !== "string") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid search parameter"
+                });
+            }
+
+            search = rawSearch.trim();
+
+            if (search.length > 100) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Search cannot exceed 100 characters"
+                });
+            }
+        }
+
+
+        let status: string | undefined;
+
+        if (rawStatus !== undefined) {
+            if (typeof rawStatus !== "string") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status"
+                });
+            }
+
+            status = allowedStatuses.find((item) => item.toLowerCase() === rawStatus.trim().toLowerCase());
+
+            if (!status) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid status"
+                });
+            }
+        }
 
         if (typeof rawPage !== "string" || !/^[1-9]\d*$/.test(rawPage)) {
             return res.status(400).json({
@@ -70,17 +115,17 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
 
         const offset = (page - 1) * limit;
 
-        if(!Number.isSafeInteger(offset)) {
+        if (!Number.isSafeInteger(offset)) {
             return res.status(400).json({
                 success: false,
                 message: "Requested page is too large"
             });
         }
 
-        const countResult = await pool.query("SELECT COUNT(*) FROM job_applications WHERE user_id = $1", [userId]);
+        const countResult = await pool.query("SELECT COUNT(*) FROM job_applications WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR company_name ILIKE '%' || $3 || '%' OR job_title ILIKE '%' || $3 || '%')", [userId, status ?? null, search || null]);
 
         const totalRecords = Number(countResult.rows[0].count);
-        const totalPages = Math.ceil(totalRecords/limit);
+        const totalPages = Math.ceil(totalRecords / limit);
 
         if (totalRecords > 0 && page > totalPages) {
             return res.status(400).json({
@@ -89,13 +134,13 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
             });
         }
 
-        const result = await pool.query("SELECT * FROM job_applications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3", [userId, limit, offset]);
-        
-        
+        const result = await pool.query("SELECT * FROM job_applications WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR company_name ILIKE '%' || $3 || '%' OR job_title ILIKE '%' || $3 || '%') ORDER BY created_at DESC, id DESC LIMIT $4 OFFSET $5", [userId, status ?? null, search || null, limit, offset]);
+
+
         const hasNextPage = page < totalPages;
         const hasPreviousPage = page > 1;
 
-        
+
 
         return res.status(200).json({
             success: true,
@@ -125,7 +170,7 @@ export const createJobApplication = async (req: Request, res: Response) => {
 
         const userId = req.user?.userId;
 
-        if(!userId) {
+        if (!userId) {
             return res.status(401).json({
                 success: false,
                 message: "Authentication is required"
@@ -220,10 +265,6 @@ export const createJobApplication = async (req: Request, res: Response) => {
                 message: "Invalid applied date"
             });
         }
-
-
-
-        const allowedStatuses = ["Applied", "Interview", "Rejected", "Offer"];
 
         if (!allowedStatuses.includes(status)) {
             return res.status(400).json({
@@ -311,7 +352,7 @@ export const getSingleJobApplicationById = async (req: Request<{ id: string }>, 
 
         const userId = req.user?.userId;
 
-        if(!userId) {
+        if (!userId) {
             return res.status(401).json({
                 success: false,
                 message: "Authentication is required"
@@ -356,7 +397,7 @@ export const updateSingleJobApplicationById = async (req: Request<{ id: string }
     try {
         const userId = req.user?.userId;
 
-        if(!userId) {
+        if (!userId) {
             return res.status(401).json({
                 success: false,
                 message: "Authentication is required"
@@ -365,7 +406,7 @@ export const updateSingleJobApplicationById = async (req: Request<{ id: string }
 
         const jobId = parseJobId(req.params.id);
 
-        if(jobId === null) {
+        if (jobId === null) {
             return res.status(400).json({
                 success: false,
                 message: "Invalid job application ID"
@@ -486,7 +527,7 @@ export const updateSingleJobApplicationById = async (req: Request<{ id: string }
 
         if (notes !== undefined && notes !== null && typeof notes !== "string") {
             return res.status(400).json({
-                success: false, 
+                success: false,
                 message: "Notes must be a string"
             })
         }
@@ -503,7 +544,7 @@ export const updateSingleJobApplicationById = async (req: Request<{ id: string }
             });
         }
 
-        if ( typeof job_location === "string" && job_location.trim().length > 150) {
+        if (typeof job_location === "string" && job_location.trim().length > 150) {
             return res.status(400).json({
                 success: false,
                 message: "Job location cannot exceed 150 characters"
@@ -561,7 +602,7 @@ export const deleteJobApplication = async (req: Request<{ id: string }>, res: Re
         }
 
         const jobId = parseJobId(req.params.id);
-        
+
         if (jobId === null) {
             return res.status(400).json({
                 success: false,
