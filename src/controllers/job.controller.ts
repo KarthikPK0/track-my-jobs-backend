@@ -27,17 +27,34 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
             });
         }
 
-        const page = Number(req.query.page ?? 1);
-        const limit = Number(req.query.limit ?? 10);
+        const rawPage = req.query.page ?? "1";
+        const rawLimit = req.query.limit ?? "10";
 
-        if (!Number.isInteger(page) || page <= 0) {
+        if (typeof rawPage !== "string" || !/^[1-9]\d*$/.test(rawPage)) {
             return res.status(400).json({
                 success: false,
                 message: "Page must be a positive integer"
             });
         }
 
-        if (!Number.isInteger(limit) || limit <= 0) {
+        if (typeof rawLimit !== "string" || !/^[1-9]\d*$/.test(rawLimit)) {
+            return res.status(400).json({
+                success: false,
+                message: "Limit must be a positive integer"
+            });
+        }
+
+        const page = Number(rawPage);
+        const limit = Number(rawLimit);
+
+        if (!Number.isSafeInteger(page) || page <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Page must be a positive integer"
+            });
+        }
+
+        if (!Number.isSafeInteger(limit) || limit <= 0) {
             return res.status(400).json({
                 success: false,
                 message: "Limit must be a positive integer"
@@ -53,12 +70,17 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
 
         const offset = (page - 1) * limit;
 
-        const result = await pool.query("SELECT * FROM job_applications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3", [userId, limit, offset]);
+        if(!Number.isSafeInteger(offset)) {
+            return res.status(400).json({
+                success: false,
+                message: "Requested page is too large"
+            });
+        }
+
         const countResult = await pool.query("SELECT COUNT(*) FROM job_applications WHERE user_id = $1", [userId]);
+
         const totalRecords = Number(countResult.rows[0].count);
         const totalPages = Math.ceil(totalRecords/limit);
-        const hasNextPage = page < totalPages;
-        const hasPreviousPage = page > 1;
 
         if (totalRecords > 0 && page > totalPages) {
             return res.status(400).json({
@@ -66,6 +88,14 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
                 message: "Requested page does not exist"
             });
         }
+
+        const result = await pool.query("SELECT * FROM job_applications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3", [userId, limit, offset]);
+        
+        
+        const hasNextPage = page < totalPages;
+        const hasPreviousPage = page > 1;
+
+        
 
         return res.status(200).json({
             success: true,
