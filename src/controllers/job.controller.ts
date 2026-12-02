@@ -33,6 +33,18 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
         const rawLimit = req.query.limit ?? "10";
         const rawStatus = req.query.status;
         const rawSearch = req.query.search;
+        const rawSortBy = req.query.sortBy ?? "created_at";
+        const rawOrder = req.query.order ?? "desc";
+
+        const allowedSortColumns = ["created_at", "company_name"];
+        const allowedSortOrders = ["asc", "desc"];
+
+        if (typeof rawSortBy !== "string" || !allowedSortColumns.includes(rawSortBy) || typeof rawOrder !== "string" || !allowedSortOrders.includes(rawOrder)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid sorting parameters"
+            });
+        }
 
         let search: string | undefined;
 
@@ -134,7 +146,7 @@ export const getAllJobApplications = async (req: Request, res: Response) => {
             });
         }
 
-        const result = await pool.query("SELECT * FROM job_applications WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR company_name ILIKE '%' || $3 || '%' OR job_title ILIKE '%' || $3 || '%') ORDER BY created_at DESC, id DESC LIMIT $4 OFFSET $5", [userId, status ?? null, search || null, limit, offset]);
+        const result = await pool.query(`SELECT * FROM job_applications WHERE user_id = $1 AND ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR company_name ILIKE '%' || $3 || '%' OR job_title ILIKE '%' || $3 || '%') ORDER BY ${rawSortBy} ${rawOrder.toUpperCase()}, id DESC LIMIT $4 OFFSET $5`, [userId, status ?? null, search || null, limit, offset]);
 
 
         const hasNextPage = page < totalPages;
