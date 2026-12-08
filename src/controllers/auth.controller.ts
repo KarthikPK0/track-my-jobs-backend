@@ -125,22 +125,22 @@ export const registerUser = async (req: Request, res: Response) => {
             success: false,
             message: "Failed to register the user"
         })
-        
+
     }
 }
 
 export const loginUser = async (req: Request, res: Response) => {
-    try{
+    try {
         if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
             return res.status(400).json({
                 success: false,
                 message: "Request body must be a valid JSON object"
             });
         }
-        
+
         const { email, password } = req.body;
 
-        if (typeof email !== "string" ) {
+        if (typeof email !== "string") {
             return res.status(400).json({
                 success: false,
                 message: "Email must be a string"
@@ -183,7 +183,7 @@ export const loginUser = async (req: Request, res: Response) => {
 
         const user = result.rows[0];
 
-        if(!user) {
+        if (!user) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
@@ -192,7 +192,7 @@ export const loginUser = async (req: Request, res: Response) => {
 
         const isValid = await bcrypt.compare(password, user.password_hash);
 
-        if(!isValid) {
+        if (!isValid) {
             return res.status(401).json({
                 success: false,
                 message: "Invalid email or password"
@@ -205,7 +205,7 @@ export const loginUser = async (req: Request, res: Response) => {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
             sameSite: "lax",
-            maxAge: 15 * 60 *1000,
+            maxAge: 15 * 60 * 1000,
             path: "/"
         });
 
@@ -217,7 +217,7 @@ export const loginUser = async (req: Request, res: Response) => {
     } catch (err) {
 
         console.error("Login failed", err);
-        
+
         return res.status(500).json({
             success: false,
             message: "Login failed"
@@ -228,7 +228,7 @@ export const loginUser = async (req: Request, res: Response) => {
 }
 
 export const logoutUser = async (req: Request, res: Response) => {
-    try{
+    try {
         res.clearCookie("token", {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -241,13 +241,53 @@ export const logoutUser = async (req: Request, res: Response) => {
             message: "Logged out successfully"
         })
 
-    }catch (err) {
+    } catch (err) {
         console.error("Logout failed", err);
         return res.status(500).json({
             success: false,
             message: "Log out failed"
         })
-        
+
 
     }
 }
+
+export const getCurrentUser = async (req: Request, res: Response) => {
+    const userId = req.user?.userId;
+
+    try {
+
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required"
+            });
+
+        }
+
+        const result = await pool.query("SELECT id, full_name, email FROM users WHERE id = $1", [userId]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            data: result.rows[0]
+        })
+    }
+
+    catch (err) {
+    console.error("Failed to fetch current user", err);
+
+    return res.status(500).json({
+        success: false,
+        message: "Failed to fetch current user"
+    });
+
+}
+
+};
